@@ -1,5 +1,5 @@
 import os
-import sys, io, re, importlib.util, contextlib, urllib.error
+import sys, io, re, json, importlib.util, contextlib, urllib.error
 
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "wayback_bulk_save.py")
 def load(name):
@@ -108,6 +108,20 @@ m2.urllib.request.urlopen = raising(429); r429 = m2.check_job_status_once("j", "
 check("8: 404 = final failure (job expired)", r404[0] is True and r404[1] is False and "not found" in r404[2])
 check("8: 401 = check error mentioning the keys", r401[0] is False and "rejected your keys" in r401[2])
 check("8: 429 = check error", r429[0] is False and "429" in r429[2])
+
+# 9. a finished job whose capture is an error page is not a success
+def answering(payload):
+    def _open(*a, **k): return io.BytesIO(json.dumps(payload).encode())
+    return _open
+def single(**payload):
+    m2.urllib.request.urlopen = answering(payload)
+    with contextlib.redirect_stdout(io.StringIO()):
+        return m2.check_job_status_once("j", "k", "s")
+bad = single(status="success", http_status=502)
+check("9: success with HTTP 502 = final failure", bad[0] is True and bad[1] is False and "502" in bad[2])
+check("9: success with HTTP 404 = failure", single(status="success", http_status=404)[1] is False)
+check("9: success with HTTP 200 = OK", single(status="success", http_status=200) == (True, True, "success"))
+check("9: success without http_status = OK", single(status="success") == (True, True, "success"))
 
 print("\n%d/%d passed" % (sum(results), len(results)))
 res, got, out, clock, err = run(outage_then_ok, 40)

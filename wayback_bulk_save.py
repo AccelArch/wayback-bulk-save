@@ -1002,6 +1002,14 @@ def check_job_status_once(job_id, access_key, secret_key):
         _note_unknown_fields(data)
 
         if job_status == "success":
+            # "success" only means the job finished. If the site answered with an
+            # error (404, 502...), what got stored is the error page, not the content.
+            try:
+                code = int(data.get("http_status") or 0)
+            except (TypeError, ValueError):
+                code = 0
+            if code >= 400:
+                return True, False, f"error: only an error page was captured (HTTP status={code})"
             return True, True, "success"
         if job_status == "error":
             err_msg = data.get("message") or data.get("status_ext") or raw[:200]
