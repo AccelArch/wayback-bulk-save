@@ -27,6 +27,7 @@ Usage:
     python record_archive.py <site_folder> --exclude /profile/ --exclude /user/
     python record_archive.py <site_folder> --notes how-the-urls-were-found.md
     python record_archive.py <site_folder> --color "#c8e64a"   # accent color of card.svg
+    python record_archive.py <site_folder> --theme galaxy      # galaxies instead of the skyline
     python record_archive.py <site_folder> --no-card
 
 Run it again later and the record is refreshed (for example after a resumed run).
@@ -39,6 +40,7 @@ import sys
 import json
 import time
 import html
+import math
 import zlib
 import random
 import shutil
@@ -243,17 +245,102 @@ def build_card_svg(rec, accent=DEFAULT_ACCENT):
     return "\n".join(s) + "\n"
 
 
-def write_site_record(rec, out_root, notes_path=None, card=True, accent=DEFAULT_ACCENT):
+# x, y, radius, tilt (degrees), flatness, gold?
+_GALAXIES = [(622, 138, 118, -18, .50, True), (404, 176, 88, 14, .46, False), (168, 184, 70, -10, .44, True),
+             (506, 52, 52, 24, .50, False), (742, 40, 44, -30, .55, False), (56, 150, 40, 30, .50, False)]
+
+
+def build_galaxy_card_svg(rec):
+    """The "galaxy" theme: spiral galaxies made of stars. A lit star is a page that is saved, a
+    dim one is still waiting (with very long lists, the lit share stands for the saved share).
+    Like the skyline, it is drawn from the site's slug, so a site always gets the same one."""
+    W, H, MAX_STARS = 800, 240, 1200
+    total = rec.get("urls_total") or rec["urls_tried"]
+    saved = rec["urls_saved"]
+    stars = min(total, MAX_STARS)
+    lit_count = round(stars * min(1.0, saved / total)) if total else 0
+    if saved < total and lit_count == stars:
+        lit_count -= 1  # never show a finished sky while something is missing
+    rng = random.Random(zlib.crc32(rec["slug"].encode("utf-8")))
+
+    purple, gold, off = ["#8b45ff", "#a672ff", "#c9a8ff"], ["#e8b923", "#ffd54a", "#ffeaa0"], "#34313f"
+    title_font = "'Barlow Condensed','Arial Narrow','Roboto Condensed',sans-serif"
+    font = "Inter,'Segoe UI',Helvetica,Arial,sans-serif"
+
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+         f'role="img" aria-label="Galaxies: lit stars are pages saved to the Wayback Machine">', '<defs>']
+    for gid, mid, edge in (("gp", "#c9a8ff", "#7a3cf0"), ("gg", "#ffe58a", "#d99a10")):
+        s.append(f'<radialGradient id="{gid}"><stop offset="0" stop-color="#fff" stop-opacity=".95"/>'
+                 f'<stop offset=".18" stop-color="{mid}" stop-opacity=".75"/>'
+                 f'<stop offset=".55" stop-color="{edge}" stop-opacity=".22"/>'
+                 f'<stop offset="1" stop-color="{edge}" stop-opacity="0"/></radialGradient>')
+    s += ['</defs>', f'<rect width="{W}" height="{H}" fill="#0c0b11"/>']
+    for _ in range(70):  # faint background dust
+        s.append(f'<circle cx="{rng.randrange(W)}" cy="{rng.randrange(H)}" r="0.6" fill="#8d89a3" '
+                 f'opacity="{rng.choice([.25, .4, .55])}"/>')
+
+    weights = [g[2] ** 1.7 for g in _GALAXIES]
+    counts = [int(stars * w / sum(weights)) for w in weights]
+    counts[0] += stars - sum(counts)
+    lit = set(rng.sample(range(stars), lit_count))
+    i = 0
+    for (cx, cy, radius, tilt, flat, is_gold), n in zip(_GALAXIES, counts):
+        colors, gid = (gold, "gg") if is_gold else (purple, "gp")
+        s.append(f'<g transform="translate({cx} {cy}) rotate({tilt})">')
+        s.append(f'<ellipse rx="{radius * .8:.0f}" ry="{radius * .8 * flat:.0f}" fill="url(#{gid})" opacity=".55"/>')
+        for k in range(n):
+            t = .07 + .93 * ((k + .5) / n) ** .85
+            angle = (k % 2) * math.pi + t * 3.6 + rng.gauss(0, .34)
+            r = t * radius * (1 + rng.gauss(0, .09))
+            color = rng.choice(colors) if i in lit else off
+            s.append(f'<circle cx="{r * math.cos(angle):.1f}" cy="{r * math.sin(angle) * flat:.1f}" '
+                     f'r="{rng.choice([1.0, 1.3, 1.3, 1.7])}" fill="{color}"/>')
+            i += 1
+        s.append(f'<ellipse rx="{radius * .22:.0f}" ry="{radius * .22 * flat:.0f}" fill="url(#{gid})"/></g>')
+    for x, y, r, color in [(300, 138, 9, "#ffd54a"), (466, 104, 6, "#e9e4ff"), (780, 182, 8, "#ffd54a"),
+                           (250, 222, 5, "#e9e4ff"), (676, 28, 5, "#e9e4ff")]:  # sparkles
+        q = round(r * .14, 2)
+        s.append(f'<path d="M{x} {y - r}L{x + q} {y - q}L{x + r} {y}L{x + q} {y + q}L{x} {y + r}'
+                 f'L{x - q} {y + q}L{x - r} {y}L{x - q} {y - q}Z" fill="{color}" opacity=".85"/>')
+
+    name = re.sub(r"^https?://", "", rec["site"]).rstrip("/").upper()
+    if len(name) > 48:
+        name = name[:47] + "…"
+    fit = ' textLength="356" lengthAdjust="spacingAndGlyphs"' if len(name) > 18 else ""
+    last = time.strftime("%Y-%m-%d", time.gmtime(rec["last_capture_ts"])) if rec.get("last_capture_ts") else ""
+    credit = "Wayback Bulk Save" + (f" · {last}" if last else "")
+    if total > MAX_STARS:
+        legend = "lit stars = share of pages saved"
+    elif saved < total:
+        legend = "lit star = saved · dim = missing"
+    else:
+        legend = "every star = one saved page"
+    s += ['<rect x="20" y="20" width="392" height="98" rx="10" fill="#14121d" opacity=".86" stroke="#3a2a63"/>',
+          f'<text x="38" y="58" font-family="{title_font}" font-size="30" font-style="italic" font-weight="800"{fit} '
+          f'fill="#fff">{html.escape(name)}</text>',
+          f'<text x="38" y="83" font-family="{font}" font-size="14" font-weight="600" fill="#c9a8ff">'
+          f'{saved:,} of {total:,} pages saved</text>',
+          f'<text x="38" y="104" font-family="{font}" font-size="12" fill="#9a96ab">{html.escape(credit)}</text>',
+          '<rect x="574" y="196" width="206" height="30" rx="8" fill="#14121d" opacity=".86" stroke="#3a2a63"/>',
+          '<circle cx="588" cy="211" r="3" fill="#ffd54a"/>',
+          f'<text x="598" y="215" font-family="{font}" font-size="11.5" fill="#ececef">{legend}</text>',
+          '</svg>']
+    return "\n".join(s) + "\n"
+
+
+def write_site_record(rec, out_root, notes_path=None, card=True, accent=DEFAULT_ACCENT,
+                      theme="skyline"):
     """Writes the record. `notes_path` is an optional text file (for example, how the list of
     URLs was obtained); it is copied into the record as method.md. A method.md that is already
-    in the folder is kept and linked. `card` writes card.svg, the skyline picture."""
+    in the folder is kept and linked. `card` writes card.svg, the picture: `theme` is
+    "skyline" (uses `accent`) or "galaxy"."""
     folder = os.path.join(out_root, rec["slug"])
     os.makedirs(folder, exist_ok=True)
 
     card_path = os.path.join(folder, "card.svg")
     if card:
         with open(card_path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(build_card_svg(rec, accent))
+            f.write(build_galaxy_card_svg(rec) if theme == "galaxy" else build_card_svg(rec, accent))
     elif os.path.exists(card_path):
         os.remove(card_path)
 
@@ -366,6 +453,8 @@ def main():
                              "copied into the record as method.md and linked from its README")
     parser.add_argument("--color", type=_hex_color, default=DEFAULT_ACCENT, metavar="HEX",
                         help=f"accent color of card.svg, like {DEFAULT_ACCENT} (the default)")
+    parser.add_argument("--theme", choices=["skyline", "galaxy"], default="skyline",
+                        help="picture drawn in card.svg (default: skyline)")
     parser.add_argument("--no-card", action="store_true",
                         help="do not write card.svg (and remove it if it is there)")
     parser.add_argument("--out", default=None,
@@ -378,7 +467,8 @@ def main():
     rec = build_record(args.site_folder, args.exclude)
     if args.notes and not os.path.isfile(args.notes):
         raise SystemExit(f"Could not find the notes file: {args.notes}")
-    folder = write_site_record(rec, out_root, args.notes, card=not args.no_card, accent=args.color)
+    folder = write_site_record(rec, out_root, args.notes, card=not args.no_card, accent=args.color,
+                               theme=args.theme)
     write_index(out_root)
     print(f"Recorded {rec['site']}: {rec['urls_saved']} URL(s) saved, "
           f"{rec['urls_failed']} failed.")

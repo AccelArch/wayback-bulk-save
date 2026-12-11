@@ -1,0 +1,23 @@
+# https://void2k.discloud.dev
+
+![1017 of 1018 pages saved](card.svg)
+
+| | |
+|---|---|
+| **Site** | https://void2k.discloud.dev |
+| **URLs saved** | 1017 of 1018 |
+| **First capture** | 2026-11-27 18:58 UTC |
+| **Last capture** | 2026-12-11 13:24 UTC |
+| **Archiving started** | 2026-11-27 13:04 UTC |
+| **Archiving finished** | 2026-12-11 13:24 UTC |
+| **Total time** | 14d 0h 20min |
+| **Record last updated** | 2026-12-11 16:48 UTC |
+
+View the snapshots: <https://web.archive.org/web/*/https://void2k.discloud.dev/*>
+
+Files in this folder:
+
+- [`saved-urls.txt`](saved-urls.txt): every URL confirmed saved, one per line
+- [`failed-urls.txt`](failed-urls.txt): 1 URL(s) that never succeeded
+- [`info.json`](info.json): the same facts in machine-readable form
+- [`method.md`](method.md): how the list of URLs was obtained
