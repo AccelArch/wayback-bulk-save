@@ -20,14 +20,17 @@ then saved with `wayback_bulk_save.py`.
   found 205 new links (games, Crew x Crew player pages and images), which were saved too.
 - 2026-12-10 and 2026-12-11: two more crawls found 88 more links (new games, Crew x Crew player pages,
   one new player page), which were saved too.
+- 2026-12-15 and 2026-12-16: another crawl found 164 more links (new games, Crew x Crew player
+  pages and the new Void Night pages), which were saved too, along with three player pages that
+  had answered "not found" before.
 
 ## What is in the list
 
 Game pages (`/jogo/`), player pages (`/jogador/`), Crew x Crew pages (match-ups, crews, rounds, rankings, images and
-player pages by nickname), ranking views, the legends, squad and live pages, the builder
-and the other top-level pages.
+player pages by nickname), ranking views, the legends, squad and live pages, the Void Night
+pages, the builder and the other top-level pages.
 
-Five addresses that answer "not found" on the site itself (four player pages and one player card) are not counted in the totals.
+Two addresses that answer "not found" on the site itself (one player page and one player card) are not counted in the totals.
 
 ## Privacy
 
