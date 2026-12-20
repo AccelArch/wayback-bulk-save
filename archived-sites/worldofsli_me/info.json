@@ -1,0 +1,15 @@
+{
+  "slug": "worldofsli_me",
+  "site": "https://worldofsli.me",
+  "urls_saved": 442,
+  "urls_failed": 0,
+  "urls_tried": 442,
+  "urls_total": 442,
+  "urls_withheld": 0,
+  "excluded_patterns": [],
+  "first_capture_ts": 1797308041,
+  "last_capture_ts": 1797319920,
+  "started_ts": 1797307394,
+  "finished_ts": 1797319920,
+  "recorded_ts": 1797806345
+}

@@ -100,6 +100,31 @@ longname = ra.build_card_svg(dict(rec, site="https://" + "x" * 70 + ".com"))
 sizes = [int(t.get("font-size")) for t in ET.fromstring(longname).iter(SVG + "text") if t.get("font-weight") == "700"]
 check("a very long site name is cut and its text shrinks to fit", sizes and 10 <= sizes[0] < 20 and "…" in longname)
 
+# the "slime" theme: one little slime per page, bright when saved
+def slimes(svg_text):
+    return [u.get("href") for u in ET.fromstring(svg_text).iter(SVG + "use")]
+
+slime = ra.build_slime_card_svg(rec2)             # 3 saved of 6
+check("slime card is valid XML and says '3 of 6 pages saved'",
+      ET.fromstring(slime).tag == SVG + "svg" and "3 of 6 pages saved" in slime)
+check("one slime per page, half of them bright (3 of 6)",
+      len(slimes(slime)) == 6 and slimes(slime).count("#sl") == 3)
+check("the same site always gets the same cave, another site another one",
+      ra.build_slime_card_svg(rec2) == slime and ra.build_slime_card_svg(dict(rec2, slug="other_site")) != slime)
+check("nothing saved: every slime is gray",
+      set(slimes(ra.build_slime_card_svg(dict(rec2, urls_saved=0)))) == {"#sd"})
+check("everything saved: every slime is bright",
+      set(slimes(ra.build_slime_card_svg(dict(rec2, urls_saved=6)))) == {"#sl"})
+big = ra.build_slime_card_svg(dict(rec2, urls_total=5000, urls_saved=2500))
+check("a very long list is capped (900 slimes, half bright)",
+      len(slimes(big)) == 900 and slimes(big).count("#sl") == 450)
+weird_slime = ra.build_slime_card_svg(dict(rec2, site="https://a&b<c>.com/x"))
+check("special characters in the site name are escaped in the slime card (still valid XML)",
+      ET.fromstring(weird_slime) is not None and "A&amp;B&lt;C&gt;.COM/X" in weird_slime)
+ra.write_site_record(ra.build_record(site2), out2, theme="slime")
+check("--theme slime writes the slime card",
+      "Slimes:" in read(os.path.join(out2, "big_site", "card.svg")))
+
 # --no-card removes the picture and the README stops showing it
 ra.write_site_record(ra.build_record(site), out2, card=False)
 check("without the card, card.svg is removed and the README does not show it",

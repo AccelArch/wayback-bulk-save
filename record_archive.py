@@ -28,6 +28,7 @@ Usage:
     python record_archive.py <site_folder> --notes how-the-urls-were-found.md
     python record_archive.py <site_folder> --color "#c8e64a"   # accent color of card.svg
     python record_archive.py <site_folder> --theme galaxy      # galaxies instead of the skyline
+    python record_archive.py <site_folder> --theme slime       # a night sky of little round slimes
     python record_archive.py <site_folder> --no-card
 
 Run it again later and the record is refreshed (for example after a resumed run).
@@ -328,19 +329,123 @@ def build_galaxy_card_svg(rec):
     return "\n".join(s) + "\n"
 
 
+def build_slime_card_svg(rec):
+    """The "slime" theme: a night sky full of little round slimes with big eyes. A bright, awake
+    slime is a page that is saved, a gray sleeping one is still waiting (with very long lists, the
+    bright share stands for the saved share). Like the other themes, it is drawn from the slug."""
+    W, H, MAX_SLIMES = 800, 240, 900
+    total = rec.get("urls_total") or rec["urls_tried"]
+    saved = rec["urls_saved"]
+    count = min(total, MAX_SLIMES)
+    lit_count = round(count * min(1.0, saved / total)) if total else 0
+    if saved < total and lit_count == count:
+        lit_count -= 1  # never show a finished cave while something is missing
+    rng = random.Random(zlib.crc32(rec["slug"].encode("utf-8")))
+
+    colors = ["#5ec8ff", "#5ec8ff", "#7ad8ff", "#5ee0a0", "#ff86ac", "#a9a2ff"]
+    off = "#2b3558"
+    font = "'Baloo 2','Nunito','Trebuchet MS',Verdana,sans-serif"
+    box = (16, 16, 418, 124)  # the title box: slimes keep out of it
+
+    def free_cells(ch):
+        sw, sh, step_x, step_y = ch * 1.25, ch, ch * 1.25 * 1.12, ch * 1.12
+        cells, row, y = [], 0, 10.0
+        while y + sh < H - 6:
+            x = 8.0 + (step_x / 2 if row % 2 else 0)
+            while x + sw < W - 6:
+                if not (x + sw > box[0] and x < box[2] and y + sh > box[1] and y < box[3]):
+                    cells.append((round(x, 1), round(y, 1)))
+                x += step_x
+            y += step_y
+            row += 1
+        return cells, sw, sh
+
+    ch = 18
+    cells, sw, sh = free_cells(ch)
+    while len(cells) < count and ch > 4:
+        ch -= 1
+        cells, sw, sh = free_cells(ch)
+    spots = sorted(rng.sample(cells, min(count, len(cells))))
+    lit = set(rng.sample(range(len(spots)), min(lit_count, len(spots))))
+
+    s = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" '
+         f'role="img" aria-label="Slimes: bright slimes are pages saved to the Wayback Machine">',
+         '<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0a0e2e"/>'
+         '<stop offset="1" stop-color="#1d1650"/></linearGradient>',
+         '<radialGradient id="glow"><stop offset="0" stop-color="#4d7dff" stop-opacity=".35"/>'
+         '<stop offset="1" stop-color="#4d7dff" stop-opacity="0"/></radialGradient>',
+         # one slime: a round body with two little ears (the fill comes from the <use>)
+         '<symbol id="sl" viewBox="0 0 20 16">'
+         '<circle cx="6" cy="3.6" r="1.7"/><circle cx="14" cy="3.6" r="1.7"/>'
+         '<path d="M1.2 13.4C-1.4 7.6 3 2.4 10 2.4S21.4 7.6 18.8 13.4Q10 16 1.2 13.4Z"/>'
+         '<ellipse cx="6.2" cy="6.4" rx="2.4" ry="1.2" fill="#fff" opacity=".4" transform="rotate(-25 6.2 6.4)"/>'
+         '<circle cx="7" cy="9.4" r="2.6" fill="#fff"/><circle cx="13" cy="9.4" r="2.6" fill="#fff"/>'
+         '<circle cx="7.5" cy="9.8" r="1.4" fill="#10143a"/><circle cx="13.5" cy="9.8" r="1.4" fill="#10143a"/>'
+         '<circle cx="7.9" cy="9.3" r=".5" fill="#fff"/><circle cx="13.9" cy="9.3" r=".5" fill="#fff"/>'
+         '</symbol>',
+         # a sleeping slime: same shape, closed eyes
+         '<symbol id="sd" viewBox="0 0 20 16">'
+         '<circle cx="6" cy="3.6" r="1.7"/><circle cx="14" cy="3.6" r="1.7"/>'
+         '<path d="M1.2 13.4C-1.4 7.6 3 2.4 10 2.4S21.4 7.6 18.8 13.4Q10 16 1.2 13.4Z"/>'
+         '<path d="M4.8 10Q7 11.8 9.2 10M10.8 10Q13 11.8 15.2 10" fill="none" stroke="#141a3a" '
+         'stroke-width="1" stroke-linecap="round"/>'
+         '</symbol></defs>',
+         f'<rect width="{W}" height="{H}" fill="url(#sky)"/>',
+         '<ellipse cx="610" cy="120" rx="300" ry="130" fill="url(#glow)"/>',
+         '<ellipse cx="120" cy="40" rx="220" ry="90" fill="url(#glow)"/>']
+    for _ in range(40):  # faint stars
+        s.append(f'<circle cx="{rng.randrange(W)}" cy="{rng.randrange(H)}" r="{rng.choice([.7, 1, 1.4])}" '
+                 f'fill="#cfe6ff" opacity="{rng.choice([.2, .35, .5])}"/>')
+    for x, y, r in [(440, 22, 7), (786, 120, 6), (12, 168, 6), (420, 226, 5)]:  # sparkles
+        q = round(r * .16, 2)
+        s.append(f'<path d="M{x} {y - r}L{x + q} {y - q}L{x + r} {y}L{x + q} {y + q}L{x} {y + r}'
+                 f'L{x - q} {y + q}L{x - r} {y}L{x - q} {y - q}Z" fill="#8fe3ff" opacity=".8"/>')
+    for i, (x, y) in enumerate(spots):
+        if i in lit:
+            s.append(f'<use href="#sl" x="{x}" y="{y}" width="{sw:.1f}" height="{sh:.1f}" fill="{rng.choice(colors)}"/>')
+        else:
+            s.append(f'<use href="#sd" x="{x}" y="{y}" width="{sw:.1f}" height="{sh:.1f}" fill="{off}"/>')
+
+    name = re.sub(r"^https?://", "", rec["site"]).rstrip("/").upper()
+    if len(name) > 48:
+        name = name[:47] + "…"
+    fit = ' textLength="366" lengthAdjust="spacingAndGlyphs"' if len(name) > 17 else ""
+    last = time.strftime("%Y-%m-%d", time.gmtime(rec["last_capture_ts"])) if rec.get("last_capture_ts") else ""
+    credit = "Wayback Bulk Save" + (f" · {last}" if last else "")
+    if total > MAX_SLIMES:
+        legend = "bright slimes = share of pages saved"
+    elif saved < total:
+        legend = "awake = saved · asleep = missing"
+    else:
+        legend = "every slime = one saved page"
+    s += ['<rect x="20" y="20" width="394" height="100" rx="16" fill="#0a1033" opacity=".9" stroke="#4d8dff"/>',
+          f'<text x="38" y="62" font-family="{font}" font-size="32" font-weight="800"{fit} '
+          f'fill="#fff" stroke="#2b6bff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">'
+          f'{html.escape(name)}</text>',
+          f'<text x="38" y="88" font-family="{font}" font-size="15" font-weight="700" fill="#7ad8ff">'
+          f'{saved:,} of {total:,} pages saved</text>',
+          f'<text x="38" y="108" font-family="{font}" font-size="12" fill="#98a6d6">{html.escape(credit)}</text>',
+          '<rect x="552" y="196" width="228" height="32" rx="12" fill="#0a1033" opacity=".9" stroke="#4d8dff"/>',
+          '<circle cx="570" cy="212" r="5" fill="#5ec8ff"/>',
+          f'<text x="584" y="216" font-family="{font}" font-size="12" fill="#e8f0ff">{legend}</text>',
+          '</svg>']
+    return "\n".join(s) + "\n"
+
+
 def write_site_record(rec, out_root, notes_path=None, card=True, accent=DEFAULT_ACCENT,
                       theme="skyline"):
     """Writes the record. `notes_path` is an optional text file (for example, how the list of
     URLs was obtained); it is copied into the record as method.md. A method.md that is already
     in the folder is kept and linked. `card` writes card.svg, the picture: `theme` is
-    "skyline" (uses `accent`) or "galaxy"."""
+    "skyline" (uses `accent`), "galaxy" or "slime"."""
     folder = os.path.join(out_root, rec["slug"])
     os.makedirs(folder, exist_ok=True)
 
     card_path = os.path.join(folder, "card.svg")
     if card:
         with open(card_path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(build_galaxy_card_svg(rec) if theme == "galaxy" else build_card_svg(rec, accent))
+            f.write({"galaxy": build_galaxy_card_svg, "slime": build_slime_card_svg}[theme](rec)
+                    if theme in ("galaxy", "slime") else build_card_svg(rec, accent))
     elif os.path.exists(card_path):
         os.remove(card_path)
 
@@ -453,7 +558,7 @@ def main():
                              "copied into the record as method.md and linked from its README")
     parser.add_argument("--color", type=_hex_color, default=DEFAULT_ACCENT, metavar="HEX",
                         help=f"accent color of card.svg, like {DEFAULT_ACCENT} (the default)")
-    parser.add_argument("--theme", choices=["skyline", "galaxy"], default="skyline",
+    parser.add_argument("--theme", choices=["skyline", "galaxy", "slime"], default="skyline",
                         help="picture drawn in card.svg (default: skyline)")
     parser.add_argument("--no-card", action="store_true",
                         help="do not write card.svg (and remove it if it is there)")
