@@ -29,6 +29,7 @@ Usage:
     python record_archive.py <site_folder> --color "#c8e64a"   # accent color of card.svg
     python record_archive.py <site_folder> --theme galaxy      # galaxies instead of the skyline
     python record_archive.py <site_folder> --theme slime       # a night sky of little round slimes
+    python record_archive.py <site_folder> --first-ever        # also show the oldest capture of the site
     python record_archive.py <site_folder> --no-card
 
 Run it again later and the record is refreshed (for example after a resumed run).
@@ -71,6 +72,24 @@ def _duration(sec):
 def _read_json(path):
     with open(path, "r", encoding="utf-8") as f:
         return json.load(f)
+
+
+def earliest_capture_in_archive(site):
+    """Asks the Wayback Machine for the oldest capture of the site's own address, whoever made
+    it. Returns a Unix timestamp, or None if there is none or the Archive did not answer."""
+    import calendar
+    import urllib.request
+    query = urllib.parse.urlencode({"url": site, "fl": "timestamp", "limit": "1"})
+    request = urllib.request.Request("https://web.archive.org/cdx/search/cdx?" + query,
+                                     headers={"User-Agent": "wayback-bulk-save"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as r:
+            text = r.read().decode("ascii", "ignore").strip()
+    except Exception:
+        return None
+    if not re.fullmatch(r"\d{14}", text.split("\n")[0].strip() if text else ""):
+        return None
+    return calendar.timegm(time.strptime(text.split("\n")[0].strip(), "%Y%m%d%H%M%S"))
 
 
 def build_record(site_folder, excludes=()):
@@ -482,6 +501,9 @@ def write_site_record(rec, out_root, notes_path=None, card=True, accent=DEFAULT_
         patterns = ", ".join(f"`{p}`" for p in rec.get("excluded_patterns", []))
         lines.append(f"| **Not listed here** | {rec['urls_withheld']} saved URLs matching {patterns} "
                      f"(left out on purpose, for privacy) |")
+    if rec.get("earliest_archive_ts"):
+        lines.append(f"| **Earliest capture in the Archive** | {_utc(rec['earliest_archive_ts'])} "
+                     f"(of the site's address, by anyone) |")
     lines += [
         f"| **First capture** | {_utc(rec['first_capture_ts'])} |",
         f"| **Last capture** | {_utc(rec['last_capture_ts'])} |",
@@ -560,6 +582,9 @@ def main():
                         help=f"accent color of card.svg, like {DEFAULT_ACCENT} (the default)")
     parser.add_argument("--theme", choices=["skyline", "galaxy", "slime"], default="skyline",
                         help="picture drawn in card.svg (default: skyline)")
+    parser.add_argument("--first-ever", action="store_true",
+                        help="ask the Wayback Machine for the oldest capture of the site's address "
+                             "(made by anyone) and show it in the record; later runs keep it")
     parser.add_argument("--no-card", action="store_true",
                         help="do not write card.svg (and remove it if it is there)")
     parser.add_argument("--out", default=None,
@@ -570,6 +595,18 @@ def main():
     os.makedirs(out_root, exist_ok=True)
 
     rec = build_record(args.site_folder, args.exclude)
+    if args.first_ever:
+        rec["earliest_archive_ts"] = earliest_capture_in_archive(rec["site"])
+        if not rec["earliest_archive_ts"]:
+            print("The Archive did not answer (or has no capture of the address): "
+                  "the 'Earliest capture' line was left out. Try again later.")
+    else:  # a run without --first-ever keeps what an earlier run found
+        old_info = os.path.join(out_root, rec["slug"], "info.json")
+        if os.path.isfile(old_info):
+            try:
+                rec["earliest_archive_ts"] = _read_json(old_info).get("earliest_archive_ts")
+            except Exception:
+                pass
     if args.notes and not os.path.isfile(args.notes):
         raise SystemExit(f"Could not find the notes file: {args.notes}")
     folder = write_site_record(rec, out_root, args.notes, card=not args.no_card, accent=args.color,

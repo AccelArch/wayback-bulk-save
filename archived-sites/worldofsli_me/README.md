@@ -6,12 +6,13 @@
 |---|---|
 | **Site** | https://worldofsli.me |
 | **URLs saved** | 442 of 442 |
+| **Earliest capture in the Archive** | 2026-07-24 19:28 UTC (of the site's address, by anyone) |
 | **First capture** | 2026-12-15 04:14 UTC |
 | **Last capture** | 2026-12-15 07:32 UTC |
 | **Archiving started** | 2026-12-15 04:03 UTC |
 | **Archiving finished** | 2026-12-15 07:32 UTC |
 | **Total time** | 3h 28min |
-| **Record last updated** | 2026-12-20 22:39 UTC |
+| **Record last updated** | 2026-12-20 22:53 UTC |
 
 View the snapshots: <https://web.archive.org/web/*/https://worldofsli.me/*>
 

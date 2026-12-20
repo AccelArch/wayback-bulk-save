@@ -11,7 +11,7 @@ files those pages load (images, fonts, scripts, audio and video), then saved wit
 
 ## When
 
-- 2026-12-15: the site was saved in full. It is new, so it had not been captured before.
+- 2026-12-15: all 442 addresses were saved with `wayback_bulk_save.py`. Some pages and files already had earlier captures made by others; the home page has captures since 2026-07-24.
 - 2026-12-18: nine addresses that the first pass had not captured were saved again.
 
 ## What is in the list

@@ -131,6 +131,48 @@ check("without the card, card.svg is removed and the README does not show it",
       not os.path.exists(os.path.join(out2, "example_com", "card.svg"))
       and "card.svg" not in read(os.path.join(out2, "example_com", "README.md")))
 
+# the earliest capture of the address in the Archive (any source), shown only when known
+import urllib.request, io
+site3 = os.path.join(root, "early_site"); os.makedirs(site3)
+json.dump([{"url": "https://early.example/", "ok": True, "ts": 1760000000}],
+          open(os.path.join(site3, "saved_urls_early_site.json"), "w"))
+out3 = os.path.join(root, "out3")
+ra.write_site_record(ra.build_record(site3), out3)
+check("without an earliest capture the README has no such line",
+      "Earliest capture" not in read(os.path.join(out3, "early_site", "README.md")))
+rec3 = ra.build_record(site3); rec3["earliest_archive_ts"] = 1784921302   # 2026-07-24 19:28 UTC
+ra.write_site_record(rec3, out3)
+check("with an earliest capture the README shows it (UTC)",
+      "| **Earliest capture in the Archive** | 2026-07-24 19:28 UTC" in read(os.path.join(out3, "early_site", "README.md")))
+check("and info.json keeps it",
+      json.load(open(os.path.join(out3, "early_site", "info.json")))["earliest_archive_ts"] == 1784921302)
+
+class FakeReply(io.BytesIO):
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+real_urlopen = urllib.request.urlopen
+try:
+    seen = []
+    def fake(answer):
+        def _open(req, timeout=None):
+            seen.append(req.full_url)
+            if isinstance(answer, Exception): raise answer
+            return FakeReply(answer)
+        return _open
+    urllib.request.urlopen = fake(b"20260724192822\n")
+    got = ra.earliest_capture_in_archive("https://early.example/")
+    check("the Archive's oldest capture is read from the first line (UTC)", got == 1784921302)
+    check("it asks for one row of the site's own address",
+          "url=https%3A%2F%2Fearly.example%2F" in seen[0] and "limit=1" in seen[0])
+    urllib.request.urlopen = fake(b"")
+    check("no capture: None", ra.earliest_capture_in_archive("https://early.example/") is None)
+    urllib.request.urlopen = fake(b"<html>504</html>")
+    check("a strange answer: None", ra.earliest_capture_in_archive("https://early.example/") is None)
+    urllib.request.urlopen = fake(OSError("down"))
+    check("the Archive does not answer: None, no crash", ra.earliest_capture_in_archive("https://early.example/") is None)
+finally:
+    urllib.request.urlopen = real_urlopen
+
 shutil.rmtree(root, ignore_errors=True)
 print(f"\n{sum(results)}/{len(results)} passed")
 sys.exit(0 if all(results) else 1)
